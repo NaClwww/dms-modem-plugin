@@ -1,0 +1,14 @@
+{
+    "id": "modemManager",
+    "name": "Mobile Network",
+    "description": "Control ModemManager devices from the DMS Control Center",
+    "version": "0.1.0",
+    "author": "nacl",
+    "type": "widget",
+    "capabilities": ["control-center"],
+    "component": "./ModemWidget.qml",
+    "startupCheck": "./StartupCheck.qml",
+    "icon": "signal_cellular_alt",
+    "dependencies": ["mmcli", "nmcli"],
+    "permissions": ["process"]
+}
