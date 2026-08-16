@@ -1,34 +1,218 @@
-# dms-modem-plugin
+# DMS Mobile Network Plugin
 
-A DankMaterialShell Control Center plugin for mobile broadband managed by
-NetworkManager, with modem details supplied by ModemManager.
+A [DankMaterialShell](https://danklinux.com/docs/dankmaterialshell/) Control
+Center plugin for managing mobile broadband connections.
 
-## Current features
+The plugin uses **NetworkManager as the only connection backend**.
+NetworkManager owns APN profiles, activation, autoconnect, routing, and bearer
+lifecycle. ModemManager is queried read-only to enrich the interface with modem,
+operator, access-technology, registration, and signal information.
 
-- Discovers modem details through read-only `mmcli --output-json` queries
-- Shows modem model, registration state, operator, access technology, and signal quality
-- Enables or disables the NetworkManager WWAN radio from the Control Center
-- Creates, edits, deletes, activates, and disconnects persistent NetworkManager
-  `type=gsm` profiles
-- Supports structured APN fields, autoconnect policy, roaming, metered mode,
-  network ID, MTU, and password update/clear
-- Selects a concrete modem for manual activation when multiple devices exist
-- Refreshes status every five seconds
-- Blocks activation with a useful message when `nmcli` or `mmcli` is missing
+## Features
 
-## Install for development
+- Mobile Network tile and expanded view in the DMS Control Center
+- NetworkManager WWAN radio toggle
+- Detection of one or more ModemManager devices
+- Persistent selection of the modem used for manual activation
+- Live modem model, operator, registration, access technology, and signal data
+- Discovery of existing NetworkManager `type=gsm` connections
+- Creation, editing, and deletion of persistent APN profiles
+- Manual profile activation on a selected modem
+- Connected-profile indication for each modem
+- NetworkManager-managed autoconnect and priority
+- Shared daemon-backed state for the Control Center and Settings pages
+- Periodic background refresh without rebuilding state whenever a page opens
+- Startup checks for `nmcli` and `mmcli`
+
+## Architecture
+
+```text
+NetworkManager ---- profiles, WWAN, active connections ----+
+                                                            |
+ModemManager ------- modem and radio information (read-only) +--> Store.qml
+                                                                    |
+                                      +-----------------------------+------------------+
+                                      |                                                |
+                               Control Center                                   Plugin Settings
+                               ModemWidget.qml                                 ModemSettings.qml
+```
+
+`Store.qml` is a persistent DMS daemon component. UI instances consume its
+cached state instead of launching a fresh set of commands whenever the Control
+Center or Settings page is opened.
+
+The responsibility boundary is intentional:
+
+| Responsibility | Owner |
+| --- | --- |
+| APN profile storage and persistence | NetworkManager |
+| Profile creation, editing, and deletion | NetworkManager |
+| Connection activation and disconnection | NetworkManager |
+| Autoconnect, priority, routes, DNS, and bearer lifecycle | NetworkManager |
+| Modem, operator, registration, access technology, and signal data | ModemManager, read-only |
+| Selected modem UI preference | Plugin data |
+
+The plugin never calls `mmcli --simple-connect`, creates or removes a bearer,
+or changes modem/SIM configuration through ModemManager.
+
+## Requirements
+
+- DankMaterialShell with composite plugin and daemon support
+- NetworkManager and its running system service
+- ModemManager and its running system service
+- `nmcli`
+- `mmcli`
+- A modem supported by ModemManager
+
+On a systemd-based distribution, the services can usually be enabled with:
 
 ```sh
-ln -s "$PWD" ~/.config/DankMaterialShell/plugins/dms-modem-plugin
+sudo systemctl enable --now NetworkManager ModemManager
+```
+
+Verify that both services can see the expected state:
+
+```sh
+nmcli radio wwan
+nmcli connection show
+mmcli --list-modems
+```
+
+## Installation
+
+For development, link this repository into the DMS plugin directory:
+
+```sh
+mkdir -p ~/.config/DankMaterialShell/plugins
+ln -s "$(pwd)" ~/.config/DankMaterialShell/plugins/dms-modem-plugin
+```
+
+Then rescan or reload the plugin:
+
+```sh
+dms ipc call plugin-scan rescan modemManager
 dms ipc call plugins reload modemManager
 ```
 
-Enable the plugin under **Settings → Plugins**, then add **Mobile Network** to
-the Control Center and choose the 50% tile size to expose its detail panel.
+Open **DMS Settings → Plugins**, enable **Mobile Network**, and add it to the
+Control Center. Use the expanded/50% tile size to make its detail page
+available.
 
-ModemManager and NetworkManager must be installed and their system services
-must be running. NetworkManager owns connection profiles and their lifecycle;
-modem status and details come from ModemManager. The target backend design and
-field mapping are documented in
-[docs/NETWORKMANAGER_BACKEND.md](docs/NETWORKMANAGER_BACKEND.md). Legacy
-plugin-owned profiles are intentionally unsupported.
+Manifest changes, including changes to plugin type or capabilities, require a
+rescan. QML-only changes can normally be picked up with a reload.
+
+## Usage
+
+### Control Center
+
+The collapsed tile toggles NetworkManager's global WWAN radio. Open the detail
+view to see available GSM profiles.
+
+- With one modem, it is selected automatically and the device selector is
+  hidden.
+- With multiple modems, select the target modem first.
+- Click a profile card to activate it on the selected modem.
+- The active profile has a highlighted border and a `Connected` label.
+- Use **Add Profile** for the small profile-creation form.
+- Use the settings icon for complete profile management.
+
+### Settings
+
+The Settings page lists all NetworkManager GSM profiles and provides structured
+editing for:
+
+- Profile name
+- Automatic APN configuration
+- APN
+- Username and password
+- Roaming policy
+- Autoconnect
+- Autoconnect priority
+- Metered mode
+- Network ID (MCC/MNC)
+- MTU
+
+Saving an existing profile modifies its NetworkManager UUID in place. Creating
+a profile lets NetworkManager generate the UUID. Duplicate GSM profile names
+are rejected by the plugin.
+
+New profiles are created with `ifname "*"`, so they are not permanently bound
+to the current interface name. A concrete modem interface is supplied only for
+manual activation:
+
+```sh
+nmcli connection up uuid PROFILE_UUID ifname MODEM_INTERFACE
+```
+
+NetworkManager remains responsible for deciding which compatible profile to
+activate automatically after boot, modem insertion, or WWAN radio recovery.
+The plugin does not persist an "active profile" mapping and does not reconnect
+profiles by itself at startup.
+
+## Existing profiles
+
+All existing NetworkManager `type=gsm` profiles are shown. Profiles are
+identified internally by `connection.uuid`; `connection.id` is used as their
+display name.
+
+The editor changes only the fields exposed in the UI. Existing device or SIM
+restrictions such as `gsm.device-id`, `gsm.device-uid`, `gsm.sim-id`, and
+`gsm.sim-operator-id` are left untouched. NetworkManager makes the final
+compatibility decision when a profile is activated.
+
+Legacy plugin-owned APN data is not migrated or used. NetworkManager is the
+single source of truth for all profiles.
+
+## Limitations
+
+- Mobile broadband management currently requires the DMS NetworkManager
+  backend. DMS installations using standalone iwd, systemd-networkd,
+  wpa_supplicant, or ConnMan are not supported by this plugin.
+- ModemManager operations are read-only; SIM PIN/PUK, modem modes, bands,
+  registration, and bearer management are outside the current scope.
+- IPv4 and IPv6 settings are not exposed in the profile editor. They remain
+  under NetworkManager's automatic configuration.
+- Passwords are passed to `nmcli` when changed and are never read back into the
+  editor. Leaving the password field blank while editing keeps the existing
+  secret unless **Clear Password** is explicitly selected.
+- Backend state is refreshed periodically, so external changes may take a few
+  seconds to appear.
+
+## Troubleshooting
+
+Check plugin discovery and loading:
+
+```sh
+dms ipc call plugins list
+dms ipc call plugins status modemManager
+dms ipc call plugins reload modemManager
+```
+
+Check the underlying services independently:
+
+```sh
+nmcli --fields UUID,NAME,TYPE,DEVICE connection show
+nmcli --fields UUID,NAME,TYPE,DEVICE connection show --active
+mmcli --list-modems --output-json
+```
+
+If a profile activation fails, reproduce it through NetworkManager using the
+UUID and modem interface shown by the commands above. The plugin intentionally
+reports NetworkManager's failure and does not bypass it with a direct
+ModemManager connection.
+
+## Repository layout
+
+| File | Purpose |
+| --- | --- |
+| `plugin.json` | DMS composite plugin manifest |
+| `Store.qml` | Persistent daemon state and NetworkManager/ModemManager integration |
+| `ModemWidget.qml` | Control Center tile and expanded detail UI |
+| `ModemSettings.qml` | Full structured APN profile editor |
+| `StartupCheck.qml` | Dependency checks before activation |
+| `docs/NETWORKMANAGER_BACKEND.md` | Detailed backend and UI design |
+
+For implementation details and command mappings, see
+[NetworkManager backend design](docs/NETWORKMANAGER_BACKEND.md). Plugin
+integration follows the official
+[DMS plugin development guide](https://danklinux.com/docs/dankmaterialshell/plugin-development).

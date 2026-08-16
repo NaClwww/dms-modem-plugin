@@ -3,7 +3,7 @@
     "name": "Mobile Network",
     "description": "Manage mobile broadband with NetworkManager",
     "version": "0.2.0",
-    "author": "nacl",
+    "author": "NaClwww",
     "type": "composite",
     "capabilities": ["daemon", "control-center"],
     "components": {
