@@ -7,14 +7,17 @@
 
 ### Manifest
 
-`plugin.json` 保持 widget plugin 结构：
+`plugin.json` 使用 composite plugin 结构：
 
 ```json
 {
   "id": "modemManager",
-  "type": "widget",
-  "capabilities": ["control-center"],
-  "component": "./ModemWidget.qml",
+  "type": "composite",
+  "capabilities": ["daemon", "control-center"],
+  "components": {
+    "daemon": "./Store.qml",
+    "widget": "./ModemWidget.qml"
+  },
   "settings": "./ModemSettings.qml",
   "startupCheck": "./StartupCheck.qml",
   "dependencies": ["mmcli", "nmcli"],
@@ -412,7 +415,9 @@ NetworkManager 后端。后端返回成功并读回相同 UUID 后，才关闭�
 
 ### 前后端接口
 
-QML 页面不直接组织 `nmcli` 参数。NetworkManager 后端提供以下逻辑接口：
+`Store.qml` 作为 DMS daemon surface 常驻，并持有 NetworkManager/ModemManager
+查询得到的唯一运行时状态。Control Center 与 Settings 只绑定该 Store，不创建各自的
+查询后端。QML 页面不直接组织 `nmcli` 参数。NetworkManager 后端提供以下逻辑接口：
 
 | 接口 | 输入 | 成功结果 |
 | --- | --- | --- |

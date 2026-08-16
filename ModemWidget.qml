@@ -1,4 +1,3 @@
-import "." as MobileNetwork
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
@@ -9,16 +8,20 @@ import qs.Widgets
 PluginComponent {
     id: root
 
+    // DetailHost creates a second widget instance without injecting pluginId or
+    // pluginService. Resolve the daemon through the DMS singleton so both the
+    // collapsed tile and expanded detail bind to the same persistent Store.
+    readonly property var backend: PluginService.pluginDaemonInstances["modemManager"] || null
     property string selectedModemId: pluginData.selectedModemId || ""
     property bool adding: false
     readonly property var selectedModem: {
-        if (!backend.modems.length) return null;
+        if (!backend || !backend.modems.length) return null;
         const match = backend.modems.find(m => m.stableId === selectedModemId);
         return match || backend.modems[0];
     }
 
     function ensureSelection() {
-        if (!backend.modems.length) return;
+        if (!backend || !backend.modems.length) return;
         if (!backend.modems.some(m => m.stableId === selectedModemId)) selectModem(backend.modems[0].stableId);
     }
 
@@ -27,42 +30,40 @@ PluginComponent {
         if (pluginService) pluginService.savePluginData(pluginId, "selectedModemId", stableId);
     }
 
-    function modemOptions() { return backend.modems.map(m => backend.modemLabel(m)); }
+    function modemOptions() { return backend ? backend.modems.map(m => backend.modemLabel(m)) : []; }
     function selectByLabel(label) {
+        if (!backend) return;
         const modem = backend.modems.find(m => backend.modemLabel(m) === label);
         if (modem) selectModem(modem.stableId);
     }
 
     function profileClicked(profile) {
-        if (!selectedModem || backend.busy) return;
+        if (!backend || !selectedModem || backend.busy) return;
         if (backend.isActive(profile.uuid, selectedModem.interfaceName))
             backend.disconnect(selectedModem.interfaceName, profile.uuid);
         else
             backend.activate(profile.uuid, selectedModem.interfaceName);
     }
 
-    ccWidgetIcon: backend.wwanEnabled ? "signal_cellular_alt" : "signal_cellular_off"
+    ccWidgetIcon: backend && backend.wwanEnabled ? "signal_cellular_alt" : "signal_cellular_off"
     ccWidgetPrimaryText: "Mobile Network"
     ccWidgetSecondaryText: {
-        if (backend.refreshing && !selectedModem) return "Scanning…";
+        if (!backend || (backend.refreshing && !selectedModem)) return "Scanning…";
         if (!selectedModem) return "No modem found";
         const connected = backend.activeUuidFor(selectedModem.interfaceName);
         if (connected) return (selectedModem.operatorName || "Connected") + " · " + selectedModem.signal + "%";
         return selectedModem.operatorName || "Disconnected";
     }
-    ccWidgetIsActive: backend.wwanEnabled
-    onCcWidgetToggled: backend.setRadio(!backend.wwanEnabled)
+    ccWidgetIsActive: backend ? backend.wwanEnabled : false
+    onCcWidgetToggled: if (backend) backend.setRadio(!backend.wwanEnabled)
 
-    MobileNetwork.Store {
-        id: backend
-        commandPrefix: "modemManager.widget"
-        onRefreshed: root.ensureSelection()
-        onOperationCompleted: (success, operation, uuid) => {
+    Connections {
+        target: backend
+        function onRefreshed() { root.ensureSelection(); }
+        function onOperationCompleted(success, operation, uuid) {
             if (success && operation === "save") root.adding = false;
         }
     }
-
-    Timer { interval: 5000; repeat: true; running: true; triggeredOnStart: true; onTriggered: backend.refresh() }
 
     ccDetailContent: Component {
         Rectangle {

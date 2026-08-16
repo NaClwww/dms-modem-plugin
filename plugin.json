@@ -4,9 +4,12 @@
     "description": "Manage mobile broadband with NetworkManager",
     "version": "0.2.0",
     "author": "nacl",
-    "type": "widget",
-    "capabilities": ["control-center"],
-    "component": "./ModemWidget.qml",
+    "type": "composite",
+    "capabilities": ["daemon", "control-center"],
+    "components": {
+        "daemon": "./Store.qml",
+        "widget": "./ModemWidget.qml"
+    },
     "settings": "./ModemSettings.qml",
     "startupCheck": "./StartupCheck.qml",
     "icon": "signal_cellular_alt",

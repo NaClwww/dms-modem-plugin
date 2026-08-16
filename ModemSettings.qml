@@ -1,4 +1,3 @@
-import "." as MobileNetwork
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
@@ -9,6 +8,8 @@ PluginSettings {
     id: root
     pluginId: "modemManager"
 
+    readonly property var backend: pluginService && pluginService.pluginDaemonInstances && pluginService.pluginDaemonInstances[pluginId]
+        ? pluginService.pluginDaemonInstances[pluginId] : null
     property string selectedModemId: ""
     property string editingUuid: ""
     property string deleteConfirmUuid: ""
@@ -20,13 +21,13 @@ PluginSettings {
     property string draftMetered: "unknown"
 
     readonly property var selectedModem: {
-        if (!backend.modems.length) return null;
+        if (!backend || !backend.modems.length) return null;
         const match = backend.modems.find(m => m.stableId === selectedModemId);
         return match || backend.modems[0];
     }
 
     function ensureSelection() {
-        if (!backend.modems.length) return;
+        if (!backend || !backend.modems.length) return;
         if (!backend.modems.some(m => m.stableId === selectedModemId)) selectModem(backend.modems[0].stableId);
     }
 
@@ -35,14 +36,15 @@ PluginSettings {
         saveValue("selectedModemId", stableId);
     }
 
-    function modemOptions() { return backend.modems.map(m => backend.modemLabel(m)); }
+    function modemOptions() { return backend ? backend.modems.map(m => backend.modemLabel(m)) : []; }
     function selectByLabel(label) {
+        if (!backend) return;
         const modem = backend.modems.find(m => backend.modemLabel(m) === label);
         if (modem) selectModem(modem.stableId);
     }
 
     function profileClicked(profile) {
-        if (!selectedModem || backend.busy) return;
+        if (!backend || !selectedModem || backend.busy) return;
         if (backend.isActive(profile.uuid, selectedModem.interfaceName)) backend.disconnect(selectedModem.interfaceName, profile.uuid);
         else backend.activate(profile.uuid, selectedModem.interfaceName);
     }
@@ -66,6 +68,7 @@ PluginSettings {
     }
 
     function saveDraft() {
+        if (!backend) return;
         backend.saveProfile({
             uuid: editingUuid, name: nameInput.text, autoConfig: draftAutoConfig,
             apn: apnInput.text, username: usernameInput.text, password: passwordInput.text,
@@ -77,14 +80,12 @@ PluginSettings {
 
     Component.onCompleted: {
         selectedModemId = loadValue("selectedModemId", "");
-        backend.refresh();
     }
 
-    MobileNetwork.Store {
-        id: backend
-        commandPrefix: "modemManager.settings"
-        onRefreshed: root.ensureSelection()
-        onOperationCompleted: (success, operation, uuid) => {
+    Connections {
+        target: backend
+        function onRefreshed() { root.ensureSelection(); }
+        function onOperationCompleted(success, operation, uuid) {
             if (success && operation === "save") root.editorOpen = false;
             if (success && operation === "delete") root.deleteConfirmUuid = "";
         }

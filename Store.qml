@@ -1,8 +1,9 @@
 import QtQuick
 import qs.Common
+import qs.Modules.Plugins
 
-QtObject {
-    id: store
+PluginComponent {
+    id: backendStore
 
     property string commandPrefix: "modemManager"
     property var modems: []
@@ -84,8 +85,9 @@ QtObject {
     function loadRadio() {
         Proc.runCommand(commandPrefix + ".radio", ["env", "LC_ALL=C", "nmcli", "--terse", "--fields", "WWAN", "radio"], (output, code) => {
             if (code === 0) {
-                store.wwanEnabled = output.trim().toLowerCase() === "enabled";
-                store.wwanKnown = true;
+                backendStore.wwanEnabled = output.trim().toLowerCase() === "enabled";
+                backendStore.wwanKnown = true;
+                backendStore.refreshed();
             }
         });
     }
@@ -94,8 +96,8 @@ QtObject {
         if (busy) return;
         busy = true; pendingAction = "radio"; pendingUuid = ""; errorMessage = "";
         Proc.runCommand(commandPrefix + ".radio.set", ["env", "LC_ALL=C", "nmcli", "radio", "wwan", enabled ? "on" : "off"], (output, code) => {
-            if (code === 0) { store.wwanEnabled = enabled; store.wwanKnown = true; }
-            store.finish(code === 0, "radio", "", code === 0 ? (enabled ? "WWAN enabled" : "WWAN disabled") : output);
+            if (code === 0) { backendStore.wwanEnabled = enabled; backendStore.wwanKnown = true; backendStore.refreshed(); }
+            backendStore.finish(code === 0, "radio", "", code === 0 ? (enabled ? "WWAN enabled" : "WWAN disabled") : output);
         });
     }
 
@@ -116,24 +118,24 @@ QtObject {
     function loadModems() {
         Proc.runCommand(commandPrefix + ".modems", ["mmcli", "--list-modems", "--output-json"], (output, code) => {
             if (code !== 0) {
-                store.modems = [];
-                store.errorMessage = "Unable to read ModemManager devices: " + output.trim();
-                store.finishPart("modems");
+                backendStore.errorMessage = "Unable to read ModemManager devices: " + output.trim();
+                backendStore.finishPart("modems");
                 return;
             }
             let paths = [];
             try { paths = JSON.parse(output)["modem-list"] || []; }
-            catch (error) { store.errorMessage = "Invalid response from ModemManager"; }
+            catch (error) { backendStore.errorMessage = "Invalid response from ModemManager"; }
             if (!paths.length) {
-                store.modems = [];
-                store.finishPart("modems");
+                backendStore.modems = [];
+                backendStore.refreshed();
+                backendStore.finishPart("modems");
                 return;
             }
             const found = [];
             let pending = paths.length;
             paths.forEach((path) => {
-                const id = store.modemId(path);
-                Proc.runCommand(store.commandPrefix + ".modem." + id, ["mmcli", "--modem", id, "--output-json"], (info, infoCode) => {
+                const id = backendStore.modemId(path);
+                Proc.runCommand(backendStore.commandPrefix + ".modem." + id, ["mmcli", "--modem", id, "--output-json"], (info, infoCode) => {
                     if (infoCode === 0) {
                         try {
                             const response = JSON.parse(info).modem || {};
@@ -156,8 +158,9 @@ QtObject {
                     }
                     if (--pending === 0) {
                         found.sort((a, b) => Number(a.id) - Number(b.id));
-                        store.modems = found;
-                        store.finishPart("modems");
+                        backendStore.modems = found;
+                        backendStore.refreshed();
+                        backendStore.finishPart("modems");
                     }
                 });
             });
@@ -167,29 +170,30 @@ QtObject {
     function loadProfiles() {
         Proc.runCommand(commandPrefix + ".profiles", ["env", "LC_ALL=C", "nmcli", "--terse", "--escape", "yes", "--get-values", "UUID,TYPE", "connection", "show"], (output, code) => {
             if (code !== 0) {
-                store.profiles = [];
-                store.errorMessage = "Unable to read NetworkManager profiles: " + output.trim();
-                store.loadActive();
+                backendStore.errorMessage = "Unable to read NetworkManager profiles: " + output.trim();
+                backendStore.loadActive();
                 return;
             }
             const uuids = [];
             output.split("\n").forEach((line) => {
-                const values = store.splitEscaped(line, ":");
+                const values = backendStore.splitEscaped(line, ":");
                 if (values.length >= 2 && values[1] === "gsm") uuids.push(values[0]);
             });
             if (!uuids.length) {
-                store.profiles = [];
-                store.loadActive();
+                backendStore.profiles = [];
+                backendStore.refreshed();
+                backendStore.loadActive();
                 return;
             }
             const found = [];
             let pending = uuids.length;
-            uuids.forEach((uuid) => store.readProfile(uuid, (profile) => {
+            uuids.forEach((uuid) => backendStore.readProfile(uuid, (profile) => {
                 if (profile) found.push(profile);
                 if (--pending === 0) {
                     found.sort((a, b) => a.name.localeCompare(b.name));
-                    store.profiles = found;
-                    store.loadActive();
+                    backendStore.profiles = found;
+                    backendStore.refreshed();
+                    backendStore.loadActive();
                 }
             }));
         });
@@ -217,11 +221,12 @@ QtObject {
         Proc.runCommand(commandPrefix + ".active", ["env", "LC_ALL=C", "nmcli", "--terse", "--escape", "yes", "--get-values", "UUID,TYPE,DEVICE", "connection", "show", "--active"], (output, code) => {
             const active = {};
             if (code === 0) output.split("\n").forEach((line) => {
-                const values = store.splitEscaped(line, ":");
+                const values = backendStore.splitEscaped(line, ":");
                 if (values.length >= 3 && values[1] === "gsm" && values[2]) active[values[2]] = values[0];
             });
-            store.activeByDevice = active;
-            store.finishPart("profiles");
+            backendStore.activeByDevice = active;
+            backendStore.refreshed();
+            backendStore.finishPart("profiles");
         });
     }
 
@@ -256,9 +261,9 @@ QtObject {
         if (busy || error) { if (error) errorMessage = error; return; }
         busy = true; pendingAction = "save"; pendingUuid = profile.uuid || ""; errorMessage = "";
         checkNameAvailable(profile.name.trim(), profile.uuid || "", (available, details) => {
-            if (!available) { store.finish(false, "save", profile.uuid || "", details); return; }
-            if (profile.uuid) { store.runModify(profile.uuid, profile, false); return; }
-            store.createProfile(profile);
+            if (!available) { backendStore.finish(false, "save", profile.uuid || "", details); return; }
+            if (profile.uuid) { backendStore.runModify(profile.uuid, profile, false); return; }
+            backendStore.createProfile(profile);
         });
     }
 
@@ -267,7 +272,7 @@ QtObject {
             if (code !== 0) { done(false, "Unable to check existing profile names: " + output.trim()); return; }
             let duplicate = false;
             output.split("\n").forEach((line) => {
-                const values = store.splitEscaped(line, ":");
+                const values = backendStore.splitEscaped(line, ":");
                 if (values.length >= 3 && values[0] === name && values[1] !== ownUuid && values[2] === "gsm") duplicate = true;
             });
             done(!duplicate, duplicate ? "A mobile profile named ‘" + name + "’ already exists" : "");
@@ -278,8 +283,8 @@ QtObject {
         const args = ["env", "LC_ALL=C", "nmcli", "connection", "add", "type", "gsm", "ifname", "*", "con-name", profile.name.trim()];
         if (!profile.autoConfig) { args.push("apn"); args.push(String(profile.apn || "").trim()); }
         Proc.runCommand(commandPrefix + ".create", args, (output, code) => {
-            if (code !== 0) { store.finish(false, "save", "", output); return; }
-            store.lookupCreatedUuid(profile);
+            if (code !== 0) { backendStore.finish(false, "save", "", output); return; }
+            backendStore.lookupCreatedUuid(profile);
         });
     }
 
@@ -287,36 +292,36 @@ QtObject {
         Proc.runCommand(commandPrefix + ".createdUuid", ["env", "LC_ALL=C", "nmcli", "--get-values", "connection.uuid", "connection", "show", "id", profile.name.trim()], (output, code) => {
             const uuid = output.trim();
             if (code !== 0 || !uuid) {
-                store.finish(false, "save", "", "Profile was created, but NetworkManager did not return its UUID: " + output.trim());
+                backendStore.finish(false, "save", "", "Profile was created, but NetworkManager did not return its UUID: " + output.trim());
                 return;
             }
-            store.pendingUuid = uuid;
-            store.runModify(uuid, profile, true);
+            backendStore.pendingUuid = uuid;
+            backendStore.runModify(uuid, profile, true);
         });
     }
 
     function runModify(uuid, profile, created) {
         Proc.runCommand(commandPrefix + ".modify." + uuid, modifyArgs(uuid, profile), (output, code) => {
-            store.finish(code === 0, "save", uuid, code === 0 ? "Profile saved" : (created ? "Profile created, but update failed: " : "") + output);
+            backendStore.finish(code === 0, "save", uuid, code === 0 ? "Profile saved" : (created ? "Profile created, but update failed: " : "") + output);
         });
     }
 
     function activate(uuid, interfaceName) {
         if (busy || !interfaceName) return;
         busy = true; pendingAction = "connect"; pendingUuid = uuid; errorMessage = "";
-        Proc.runCommand(commandPrefix + ".connect." + uuid, ["env", "LC_ALL=C", "nmcli", "connection", "up", "uuid", uuid, "ifname", interfaceName], (output, code) => store.finish(code === 0, "connect", uuid, code === 0 ? "Connected" : output));
+        Proc.runCommand(commandPrefix + ".connect." + uuid, ["env", "LC_ALL=C", "nmcli", "connection", "up", "uuid", uuid, "ifname", interfaceName], (output, code) => backendStore.finish(code === 0, "connect", uuid, code === 0 ? "Connected" : output));
     }
 
     function disconnect(interfaceName, uuid) {
         if (busy || !interfaceName) return;
         busy = true; pendingAction = "disconnect"; pendingUuid = uuid || ""; errorMessage = "";
-        Proc.runCommand(commandPrefix + ".disconnect." + interfaceName, ["env", "LC_ALL=C", "nmcli", "device", "disconnect", interfaceName], (output, code) => store.finish(code === 0, "disconnect", uuid || "", code === 0 ? "Disconnected" : output));
+        Proc.runCommand(commandPrefix + ".disconnect." + interfaceName, ["env", "LC_ALL=C", "nmcli", "device", "disconnect", interfaceName], (output, code) => backendStore.finish(code === 0, "disconnect", uuid || "", code === 0 ? "Disconnected" : output));
     }
 
     function deleteProfile(uuid) {
         if (busy) return;
         busy = true; pendingAction = "delete"; pendingUuid = uuid; errorMessage = "";
-        Proc.runCommand(commandPrefix + ".delete." + uuid, ["env", "LC_ALL=C", "nmcli", "connection", "delete", "uuid", uuid], (output, code) => store.finish(code === 0, "delete", uuid, code === 0 ? "Profile deleted" : output));
+        Proc.runCommand(commandPrefix + ".delete." + uuid, ["env", "LC_ALL=C", "nmcli", "connection", "delete", "uuid", uuid], (output, code) => backendStore.finish(code === 0, "delete", uuid, code === 0 ? "Profile deleted" : output));
     }
 
     function finish(success, action, uuid, details) {
@@ -329,5 +334,17 @@ QtObject {
         refreshDelay.restart();
     }
 
-    property Timer refreshDelay: Timer { interval: 600; onTriggered: store.refresh() }
+    property Timer refreshDelay: Timer { interval: 600; onTriggered: backendStore.refresh() }
+
+    Component.onCompleted: {
+        console.info("[MobileNetwork] daemon store started");
+        backendStore.refresh();
+    }
+
+    Timer {
+        interval: 5000
+        repeat: true
+        running: true
+        onTriggered: backendStore.refresh()
+    }
 }
