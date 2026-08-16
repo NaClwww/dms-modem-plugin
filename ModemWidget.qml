@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Wayland
 import qs.Common
+import qs.Modals.Common
 import qs.Modules.Plugins
 import qs.Services
 import qs.Widgets
@@ -13,7 +15,14 @@ PluginComponent {
     // collapsed tile and expanded detail bind to the same persistent Store.
     readonly property var backend: PluginService.pluginDaemonInstances["modemManager"] || null
     property string selectedModemId: pluginData.selectedModemId || ""
-    property bool adding: false
+    property string newProfileName: ""
+    property string newProfileApn: ""
+    property string newProfileUsername: ""
+    property string newProfilePassword: ""
+    property bool newProfileAutoConfig: false
+    property bool newProfileAllowRoaming: true
+    property bool newProfileAutoconnect: true
+    property bool controlCenterFocusReleased: false
     readonly property var selectedModem: {
         if (!backend || !backend.modems.length) return null;
         const match = backend.modems.find(m => m.stableId === selectedModemId);
@@ -45,6 +54,57 @@ PluginComponent {
             backend.activate(profile.uuid, selectedModem.interfaceName);
     }
 
+    function openAddDialog() {
+        newProfileName = "";
+        newProfileApn = "";
+        newProfileUsername = "";
+        newProfilePassword = "";
+        newProfileAutoConfig = false;
+        newProfileAllowRoaming = true;
+        newProfileAutoconnect = true;
+        if (backend) backend.errorMessage = "";
+        releaseControlCenterFocus();
+        addProfileModal.open();
+    }
+
+    function closeAddDialog() {
+        addProfileModal.close();
+    }
+
+    function releaseControlCenterFocus() {
+        const popout = PopoutService.controlCenterPopout;
+        if (!popout || controlCenterFocusReleased) return;
+        popout.customKeyboardFocus = WlrKeyboardFocus.None;
+        controlCenterFocusReleased = true;
+    }
+
+    function restoreControlCenterFocus() {
+        const popout = PopoutService.controlCenterPopout;
+        if (!popout || !controlCenterFocusReleased) return;
+        popout.customKeyboardFocus = Qt.binding(function () {
+            return popout.anyModalOpen ? WlrKeyboardFocus.None : null;
+        });
+        controlCenterFocusReleased = false;
+    }
+
+    function saveNewProfile() {
+        if (!backend || backend.busy) return;
+        backend.saveProfile({
+            name: newProfileName,
+            apn: newProfileApn,
+            autoConfig: newProfileAutoConfig,
+            username: newProfileAutoConfig ? "" : newProfileUsername,
+            password: newProfileAutoConfig ? "" : newProfilePassword,
+            allowRoaming: newProfileAllowRoaming,
+            autoconnect: newProfileAutoconnect,
+            autoconnectPriority: 0,
+            metered: "unknown",
+            networkId: "",
+            mtu: "",
+            passwordChanged: !newProfileAutoConfig && newProfilePassword.length > 0
+        });
+    }
+
     ccWidgetIcon: backend && backend.wwanEnabled ? "signal_cellular_alt" : "signal_cellular_off"
     ccWidgetPrimaryText: "Mobile Network"
     ccWidgetSecondaryText: {
@@ -61,9 +121,11 @@ PluginComponent {
         target: backend
         function onRefreshed() { root.ensureSelection(); }
         function onOperationCompleted(success, operation, uuid) {
-            if (success && operation === "save") root.adding = false;
+            if (success && operation === "save") root.closeAddDialog();
         }
     }
+
+    Component.onDestruction: restoreControlCenterFocus()
 
     ccDetailContent: Component {
         Rectangle {
@@ -80,6 +142,16 @@ PluginComponent {
                 RowLayout {
                     width: parent.width
                     StyledText { Layout.fillWidth: true; text: "Mobile Network"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Medium }
+                    DankButton {
+                        text: "Add Profile"
+                        iconName: "add"
+                        buttonHeight: 36
+                        horizontalPadding: Theme.spacingM
+                        backgroundColor: Theme.withAlpha(Theme.surfaceContainerHigh, 0)
+                        textColor: Theme.primary
+                        enabled: !backend.busy
+                        onClicked: root.openAddDialog()
+                    }
                     DankActionButton { iconName: "refresh"; enabled: !backend.refreshing && !backend.busy; onClicked: backend.refresh() }
                     DankActionButton {
                         iconName: "settings"
@@ -136,21 +208,161 @@ PluginComponent {
                     }
                 }
 
-                DankButton { visible: !root.adding; text: "Add Profile"; iconName: "add"; onClicked: root.adding = true }
+            }
+        }
+    }
+
+    DankModal {
+        id: addProfileModal
+
+        layerNamespace: "dms:mobile-network-add-profile"
+        keepPopoutsOpen: true
+        allowStacking: true
+        modalWidth: 420
+        modalHeight: contentLoader.item ? contentLoader.item.implicitHeight + Theme.spacingL * 2 : 520
+        enableShadow: true
+        onBackgroundClicked: root.closeAddDialog()
+        onDialogClosed: root.restoreControlCenterFocus()
+        onOpened: Qt.callLater(function () {
+            if (contentLoader.item && contentLoader.item.nameInputRef)
+                contentLoader.item.nameInputRef.forceActiveFocus();
+        })
+
+        content: Component {
+            FocusScope {
+                anchors.fill: parent
+                implicitHeight: addColumn.implicitHeight
+                focus: true
+
+                property alias nameInputRef: profileNameInput
+
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                        root.saveNewProfile();
+                        event.accepted = true;
+                    }
+                }
 
                 Column {
-                    visible: root.adding
-                    width: parent.width
-                    spacing: Theme.spacingS
-                    DankTextField { id: quickName; width: parent.width; placeholderText: "Profile name" }
-                    DankTextField { id: quickApn; width: parent.width; placeholderText: "APN" }
+                    id: addColumn
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacingL
+                    spacing: Theme.spacingM
+
+                    RowLayout {
+                        width: parent.width
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: "Add Mobile Profile"
+                            color: Theme.surfaceText
+                            font.pixelSize: Theme.fontSizeLarge
+                            font.weight: Font.Medium
+                        }
+                        DankActionButton {
+                            iconName: "close"
+                            onClicked: root.closeAddDialog()
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: Theme.spacingXS
+                        StyledText { text: "Profile name"; color: Theme.surfaceText }
+                        DankTextField {
+                            id: profileNameInput
+                            width: parent.width
+                            placeholderText: "China Mobile"
+                            text: root.newProfileName
+                            onTextChanged: root.newProfileName = text
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: Theme.spacingXS
+                        StyledText { text: "APN"; color: Theme.surfaceText }
+                        DankTextField {
+                            width: parent.width
+                            placeholderText: "cmnet"
+                            enabled: !root.newProfileAutoConfig
+                            text: root.newProfileApn
+                            onTextChanged: root.newProfileApn = text
+                        }
+                    }
+
+                    DankToggle {
+                        width: parent.width
+                        text: "Automatic APN configuration"
+                        checked: root.newProfileAutoConfig
+                        onToggled: value => root.newProfileAutoConfig = value
+                    }
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spacingM
+
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingXS
+                            StyledText { text: "Username"; color: Theme.surfaceText }
+                            DankTextField {
+                                width: parent.width
+                                placeholderText: "Optional"
+                                enabled: !root.newProfileAutoConfig
+                                text: root.newProfileUsername
+                                onTextChanged: root.newProfileUsername = text
+                            }
+                        }
+
+                        Column {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingXS
+                            StyledText { text: "Password"; color: Theme.surfaceText }
+                            DankTextField {
+                                width: parent.width
+                                placeholderText: "Optional"
+                                enabled: !root.newProfileAutoConfig
+                                echoMode: TextInput.Password
+                                text: root.newProfilePassword
+                                onTextChanged: root.newProfilePassword = text
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        width: parent.width
+                        spacing: Theme.spacingM
+                        DankToggle {
+                            Layout.fillWidth: true
+                            text: "Allow roaming"
+                            checked: root.newProfileAllowRoaming
+                            onToggled: value => root.newProfileAllowRoaming = value
+                        }
+                        DankToggle {
+                            Layout.fillWidth: true
+                            text: "Autoconnect"
+                            checked: root.newProfileAutoconnect
+                            onToggled: value => root.newProfileAutoconnect = value
+                        }
+                    }
+
+                    StyledText {
+                        visible: backend && backend.errorMessage.length > 0
+                        width: parent.width
+                        text: backend ? backend.errorMessage : ""
+                        color: Theme.error
+                        wrapMode: Text.WordWrap
+                    }
+
                     RowLayout {
                         width: parent.width
                         Item { Layout.fillWidth: true }
-                        DankButton { text: "Cancel"; onClicked: root.adding = false }
+                        DankButton { text: "Cancel"; onClicked: root.closeAddDialog() }
                         DankButton {
-                            text: "Save"; iconName: "save"; enabled: !backend.busy
-                            onClicked: backend.saveProfile({ name: quickName.text, apn: quickApn.text, autoConfig: false, username: "", allowRoaming: true, autoconnect: true, autoconnectPriority: 0, metered: "unknown", networkId: "", mtu: "", passwordChanged: false })
+                            text: backend && backend.busy ? "Saving…" : "Save"
+                            iconName: "save"
+                            enabled: backend && !backend.busy
+                            onClicked: root.saveNewProfile()
                         }
                     }
                 }

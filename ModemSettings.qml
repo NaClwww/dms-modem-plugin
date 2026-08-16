@@ -169,7 +169,7 @@ PluginSettings {
             id: confirmRow; anchors.fill: parent; anchors.margins: Theme.spacingM
             StyledText { Layout.fillWidth: true; text: "Delete this NetworkManager profile? An active connection may be interrupted."; color: Theme.surfaceText; wrapMode: Text.WordWrap }
             DankButton { text: "Cancel"; onClicked: root.deleteConfirmUuid = "" }
-            DankButton { text: "Delete"; textColor: Theme.error; onClicked: backend.deleteProfile(root.deleteConfirmUuid) }
+            DankButton { text: "Delete"; onClicked: backend.deleteProfile(root.deleteConfirmUuid) }
         }
     }
 

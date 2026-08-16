@@ -242,7 +242,7 @@ nmcli connection up uuid PROFILE_UUID ifname MODEM_INTERFACE
 Control Center 只承担快速选择和连接：
 
 ```text
-Mobile Network                              Settings
+Mobile Network                         Add  Settings
 Modem Device: modem A / modem B            # 多设备时显示
 
 ┌─────────────────────────────────────────┐
@@ -253,8 +253,6 @@ Modem Device: modem A / modem B            # 多设备时显示
 │   Profile B                             │
 │   cmnet                                 │
 └─────────────────────────────────────────┘
-
-                              + Add Profile
 ```
 
 - 不提供独立的 Activate 或 Disconnect 按钮；
@@ -264,8 +262,9 @@ Modem Device: modem A / modem B            # 多设备时显示
 - 正在激活的卡片显示 `Connecting…`，正在断开的卡片显示
   `Disconnecting…`，操作期间禁止重复点击；
 - 激活失败时保留真实 Active 标记，并在目标卡片下显示 NetworkManager 错误；
-- 添加按钮打开轻量弹窗，只包含名称、自动配置、APN、用户名、密码、漫游和自动
-  连接；
+- 添加入口位于 Control Center 展开页标题栏右上角，不在 Profile 列表底部插入表单；
+- 添加入口打开独立轻量弹窗，包含名称、自动 APN、APN、用户名、密码、漫游和自动
+  连接；优先级、计费模式、Network ID 与 MTU 等高级字段仍在 Settings 中编辑；
 - 添加成功后刷新并选中新 Profile，但不自动激活；
 - Control Center 不提供编辑和删除，完整管理只放在 Settings。
 

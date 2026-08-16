@@ -113,7 +113,9 @@ view to see available GSM profiles.
 - With multiple modems, select the target modem first.
 - Click a profile card to activate it on the selected modem.
 - The active profile has a highlighted border and a `Connected` label.
-- Use **Add Profile** for the small profile-creation form.
+- Use **Add** in the top-right corner to open the profile-creation dialog. It
+  includes the common APN, authentication, roaming, and autoconnect options;
+  advanced fields remain in Settings.
 - Use the settings icon for complete profile management.
 
 ### Settings
