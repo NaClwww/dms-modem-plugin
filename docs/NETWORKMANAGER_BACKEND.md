@@ -1,5 +1,84 @@
 # NetworkManager 移动网络后端设计
 
+## DMS 插件集成规范
+
+实现必须遵循 [DankMaterialShell Plugin Development](https://danklinux.com/docs/dankmaterialshell/plugin-development)
+中的组件、manifest、状态与调试约定。
+
+### Manifest
+
+`plugin.json` 保持 widget plugin 结构：
+
+```json
+{
+  "id": "modemManager",
+  "type": "widget",
+  "capabilities": ["control-center"],
+  "component": "./ModemWidget.qml",
+  "settings": "./ModemSettings.qml",
+  "startupCheck": "./StartupCheck.qml",
+  "dependencies": ["mmcli", "nmcli"],
+  "permissions": ["process", "settings_read", "settings_write"]
+}
+```
+
+- `process` 用于执行 `nmcli` 和只读 `mmcli` 查询；
+- `settings_read` / `settings_write` 只用于 modem 选择和 UI 偏好，不存 APN
+  Profile；
+- `dependencies` 与 `startupCheck` 负责在插件启用前报告缺失命令；
+- manifest 的 `id` 、Settings 的 `pluginId` 和 reload/status 命令中的 ID 必须
+  始终为 `modemManager`。
+
+### Control Center 主组件
+
+`ModemWidget.qml` 的根组件必须是 `PluginComponent`，并从 DMS 自动注入的
+`pluginData`、`pluginService` 和 `pluginId` 取得插件上下文，不要重新声明这些
+属性。Control Center 入口使用 DMS 提供的属性和信号：
+
+- `ccWidgetIcon`：移动网络图标；
+- `ccWidgetPrimaryText`：`Mobile Network`；
+- `ccWidgetSecondaryText`：运营商、接入制式或断开状态；
+- `ccWidgetIsActive`：以 NetworkManager 的 WWAN/活动连接状态派生，不以
+  ModemManager bearer 猜测；
+- Control Center 展开内容才承载 modem 选择和 Profile 卡片。
+
+DMS 的 widget surface 可能按 Bar 和屏幕创建多个实例。因此页面实例不是
+数据权威：每次打开、执行操作或收到刷新信号后，都必须重读
+NetworkManager。不得仅修改某个 QML 实例的本地布尔值来表示连接成功。
+
+### Settings 组件
+
+`ModemSettings.qml` 的根组件必须是：
+
+```qml
+PluginSettings {
+    id: root
+    pluginId: "modemManager"
+    // 稳定的列表、结构化 Profile 表单和明确的 Save 操作
+}
+```
+
+不能用普通 `Item` 、`Column` 或 `ScrollView` 作为 Settings 文件的顶层来替代
+`PluginSettings`；页面内容作为它的子项。标准的简单偏好可用
+`StringSetting`、`ToggleSetting` 和 `SelectionSetting`，但 APN Profile 是
+NetworkManager 外部数据，必须使用自定义结构化表单、显式 Save 按钮和
+NetworkManager CRUD，不能伪装成一组 `settingKey` 写入插件设置。
+
+`pluginData` 只用来同步适合自动保存的 UI 偏好。Profile 编辑 draft 仅存在
+页面生命周期内，点击 Save 后通过 NetworkManager 提交，不调用
+`savePluginData()` 保存 APN Profile。
+
+### 调试与加载
+
+```sh
+dms ipc call plugins reload modemManager
+dms ipc call plugins status modemManager
+dms ipc call plugins list
+```
+
+测试流程是在 DMS Settings 中扫描并启用插件，然后检查 shell 日志和
+`nmcli` 实际状态。热加载后也必须能从 NetworkManager 重建界面状态。
+
 ## 目标与边界
 
 插件使用 NetworkManager 统一管理移动网络连接。一个 APN Profile 就是一个
@@ -11,7 +90,7 @@ ModemManager 的临时 bearer。
 | 操作 | 唯一负责人 |
 | --- | --- |
 | Profile 创建、修改、删除和持久化 | NetworkManager / `nmcli connection` |
-| Profile 启用、切换、停用 | NetworkManager / `nmcli connection up/down` |
+| Profile 启用、切换、停用 | NetworkManager / `nmcli connection up` + `nmcli device disconnect` |
 | WWAN 总开关 | NetworkManager / `nmcli radio wwan` |
 | 当前活动连接与 APN | NetworkManager |
 | Modem、SIM、信号、注册状态和接入制式 | ModemManager / `mmcli`（只读） |
@@ -47,7 +126,8 @@ ModemManager 操作在插件中全部禁止：
 ## Profile 标识与接口独立性
 
 - 内部唯一标识必须是 `connection.uuid`。
-- `connection.id` 只是可重复的显示名称，不能用来修改、删除或启用 Profile。
+- `connection.id` 是显示名称；插件要求 GSM Profile 名称唯一，但修改、
+  删除和启用仍必须使用 UUID。
 - 插件创建的 Profile 默认不绑定 modem、SIM、运营商或接口。
 - 设置页展示全部 NetworkManager GSM Profile，不按 modem 分组或过滤。
 
@@ -396,6 +476,9 @@ gsm.mtu
 
 ### 创建
 
+创建或重命名前，先枚举 `NAME,UUID,TYPE`。若存在另一个 `TYPE=gsm`
+且名称完全相同的 Profile，立即返回表单错误，不执行创建或修改。
+
 ```sh
 nmcli connection add type gsm ifname "*" con-name PROFILE_NAME \
   gsm.apn APN
@@ -405,19 +488,10 @@ nmcli connection add type gsm ifname "*" con-name PROFILE_NAME \
 `connection.interface-name` 为空；如果读回为字面量 `*` 或具体接口，视为创建
 验证失败。
 
-取得生成的 UUID 后，再用 `connection modify uuid UUID` 写其余字段。如果第二步
+不传入 `connection.uuid`，由 NetworkManager 生成 UUID。因为插件已经确保名称
+唯一，创建成功后可以按 `connection.id` 查询刚创建的 UUID，再用
+`connection modify uuid UUID` 写其余字段。如果第二步
 失败，应显示“Profile 已创建但配置未完成”并允许用户删除，不能静默新建第二份。
-
-更稳妥的实现是在创建前生成 UUID，并在 `connection add` 时显式传入：
-
-```sh
-nmcli connection add type gsm \
-  ifname "*" \
-  con-name PROFILE_NAME \
-  connection.uuid GENERATED_UUID
-```
-
-这样即使名称重复，后续修改和错误恢复仍能精确找到刚创建的 Profile。
 
 ### 修改
 
@@ -529,7 +603,8 @@ mmcli --simple-disconnect
 
 1. 新建名称和 APN 均不同的两个 Profile，确认获得两个不同 UUID。
 2. 修改其中一个 APN，确认 UUID 不变且另一个 Profile 不受影响。
-3. 使用相同名称再建一个 Profile，确认编辑、启用和删除仍按 UUID 精确执行。
+3. 使用相同名称新建，或将另一个 Profile 改为已存在的名称，确认
+   前端报重名错误且 NetworkManager 没有被修改。
 4. 删除非活动 Profile，刷新和重新打开设置页后不再出现。
 5. 删除活动 Profile，确认先停用后删除；停用失败时 Profile 仍存在。
 

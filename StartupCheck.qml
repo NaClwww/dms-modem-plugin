@@ -3,16 +3,18 @@ import qs.Common
 
 QtObject {
     function check(done) {
-        Proc.runCommand("modemManager.startupCheck", ["sh", "-c", "command -v mmcli && command -v nmcli"], (stdout, exitCode) => {
-            if (exitCode === 0) {
-                done(null);
-                return ;
+        Proc.runCommand("modemManager.check.nmcli", ["env", "LC_ALL=C", "nmcli", "--version"], (output, code) => {
+            if (code !== 0) {
+                done({ "title": "nmcli is required", "details": "Install NetworkManager and start its service." });
+                return;
             }
-            done({
-                "title": "mmcli and nmcli are required",
-                "details": "Install ModemManager and NetworkManager, start both system services, then re-enable this plugin."
+            Proc.runCommand("modemManager.check.mmcli", ["mmcli", "--version"], (mmOutput, mmCode) => {
+                if (mmCode !== 0) {
+                    done({ "title": "mmcli is required", "details": "Install ModemManager and start its service." });
+                    return;
+                }
+                done(null);
             });
         });
     }
-
 }
