@@ -105,7 +105,7 @@ PluginComponent {
         });
     }
 
-    ccWidgetIcon: backend && backend.wwanEnabled ? "signal_cellular_alt" : "signal_cellular_off"
+    ccWidgetIcon: backend && backend.modems.length > 0 && backend.wwanEnabled ? "signal_cellular_alt" : "signal_cellular_off"
     ccWidgetPrimaryText: "Mobile Network"
     ccWidgetSecondaryText: {
         if (!backend || (backend.refreshing && !selectedModem)) return "Scanning…";
@@ -114,8 +114,11 @@ PluginComponent {
         if (connected) return (selectedModem.operatorName || "Connected") + " · " + selectedModem.signal + "%";
         return selectedModem.operatorName || "Disconnected";
     }
-    ccWidgetIsActive: backend ? backend.wwanEnabled : false
-    onCcWidgetToggled: if (backend) backend.setRadio(!backend.wwanEnabled)
+    ccWidgetIsActive: backend && backend.modems.length > 0 ? backend.wwanEnabled : false
+    onCcWidgetToggled: {
+        if (backend && backend.modems.length > 0)
+            backend.setRadio(!backend.wwanEnabled);
+    }
 
     Connections {
         target: backend
@@ -178,7 +181,6 @@ PluginComponent {
                 }
 
                 StyledText { visible: backend.errorMessage.length > 0; width: parent.width; text: backend.errorMessage; color: Theme.error; wrapMode: Text.WordWrap }
-                StyledText { visible: !backend.refreshing && backend.modems.length === 0; width: parent.width; text: "No modem detected. Profiles can still be managed in Settings."; color: Theme.surfaceVariantText; wrapMode: Text.WordWrap }
 
                 Repeater {
                     model: backend.profiles
