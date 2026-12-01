@@ -6,6 +6,7 @@ import qs.Modals.Common
 import qs.Modules.Plugins
 import qs.Services
 import qs.Widgets
+import qs.DCommon.Widgets
 
 PluginComponent {
     id: root
@@ -145,7 +146,7 @@ PluginComponent {
                 RowLayout {
                     width: parent.width
                     StyledText { Layout.fillWidth: true; text: "Mobile Network"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeLarge; font.weight: Font.Medium }
-                    DankButton {
+                    DButton {
                         text: "Add Profile"
                         iconName: "add"
                         buttonHeight: 36
@@ -155,14 +156,14 @@ PluginComponent {
                         enabled: !backend.busy
                         onClicked: root.openAddDialog()
                     }
-                    DankActionButton { iconName: "refresh"; enabled: !backend.refreshing && !backend.busy; onClicked: backend.refresh() }
-                    DankActionButton {
+                    DActionButton { iconName: "refresh"; enabled: !backend.refreshing && !backend.busy; onClicked: backend.refresh() }
+                    DActionButton {
                         iconName: "settings"
                         onClicked: { PopoutService.closeControlCenter(); PopoutService.openSettingsWithTab("plugins"); }
                     }
                 }
 
-                DankDropdown {
+                DDropdown {
                     visible: backend.modems.length > 1
                     width: parent.width
                     text: "Modem device"
@@ -214,7 +215,7 @@ PluginComponent {
         }
     }
 
-    DankModal {
+    DModal {
         id: addProfileModal
 
         layerNamespace: "dms:mobile-network-add-profile"
@@ -260,7 +261,7 @@ PluginComponent {
                             font.pixelSize: Theme.fontSizeLarge
                             font.weight: Font.Medium
                         }
-                        DankActionButton {
+                        DActionButton {
                             iconName: "close"
                             onClicked: root.closeAddDialog()
                         }
@@ -270,7 +271,7 @@ PluginComponent {
                         width: parent.width
                         spacing: Theme.spacingXS
                         StyledText { text: "Profile name"; color: Theme.surfaceText }
-                        DankTextField {
+                        DTextField {
                             id: profileNameInput
                             width: parent.width
                             placeholderText: "China Mobile"
@@ -283,7 +284,7 @@ PluginComponent {
                         width: parent.width
                         spacing: Theme.spacingXS
                         StyledText { text: "APN"; color: Theme.surfaceText }
-                        DankTextField {
+                        DTextField {
                             width: parent.width
                             placeholderText: "cmnet"
                             enabled: !root.newProfileAutoConfig
@@ -292,7 +293,7 @@ PluginComponent {
                         }
                     }
 
-                    DankToggle {
+                    DToggle {
                         width: parent.width
                         text: "Automatic APN configuration"
                         checked: root.newProfileAutoConfig
@@ -307,7 +308,7 @@ PluginComponent {
                             Layout.fillWidth: true
                             spacing: Theme.spacingXS
                             StyledText { text: "Username"; color: Theme.surfaceText }
-                            DankTextField {
+                            DTextField {
                                 width: parent.width
                                 placeholderText: "Optional"
                                 enabled: !root.newProfileAutoConfig
@@ -320,7 +321,7 @@ PluginComponent {
                             Layout.fillWidth: true
                             spacing: Theme.spacingXS
                             StyledText { text: "Password"; color: Theme.surfaceText }
-                            DankTextField {
+                            DTextField {
                                 width: parent.width
                                 placeholderText: "Optional"
                                 enabled: !root.newProfileAutoConfig
@@ -334,13 +335,13 @@ PluginComponent {
                     RowLayout {
                         width: parent.width
                         spacing: Theme.spacingM
-                        DankToggle {
+                        DToggle {
                             Layout.fillWidth: true
                             text: "Allow roaming"
                             checked: root.newProfileAllowRoaming
                             onToggled: value => root.newProfileAllowRoaming = value
                         }
-                        DankToggle {
+                        DToggle {
                             Layout.fillWidth: true
                             text: "Autoconnect"
                             checked: root.newProfileAutoconnect
@@ -359,8 +360,8 @@ PluginComponent {
                     RowLayout {
                         width: parent.width
                         Item { Layout.fillWidth: true }
-                        DankButton { text: "Cancel"; onClicked: root.closeAddDialog() }
-                        DankButton {
+                        DButton { text: "Cancel"; onClicked: root.closeAddDialog() }
+                        DButton {
                             text: backend && backend.busy ? "Saving…" : "Save"
                             iconName: "save"
                             enabled: backend && !backend.busy
