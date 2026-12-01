@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Common
 import qs.Modules.Plugins
 import qs.Widgets
+import qs.DCommon.Widgets
 
 PluginSettings {
     id: root
@@ -100,10 +101,10 @@ PluginSettings {
             text: backend.refreshing ? "Refreshing NetworkManager and modem state…" : (backend.modems.length ? "Select a profile to connect the selected modem." : "No modem detected. You can still manage profiles.")
             color: Theme.surfaceVariantText; font.pixelSize: Theme.fontSizeSmall; wrapMode: Text.WordWrap
         }
-        DankActionButton { iconName: "refresh"; enabled: !backend.refreshing && !backend.busy; onClicked: backend.refresh() }
+        DActionButton { iconName: "refresh"; enabled: !backend.refreshing && !backend.busy; onClicked: backend.refresh() }
     }
 
-    DankDropdown {
+    DDropdown {
         visible: backend.modems.length > 1
         width: parent.width
         text: "Modem device"
@@ -125,7 +126,7 @@ PluginSettings {
     RowLayout {
         width: parent.width
         StyledText { Layout.fillWidth: true; text: "Profiles"; color: Theme.surfaceText; font.pixelSize: Theme.fontSizeMedium; font.weight: Font.Bold }
-        DankButton { text: "Add Profile"; iconName: "add"; enabled: !backend.busy; onClicked: root.beginAdd() }
+        DButton { text: "Add Profile"; iconName: "add"; enabled: !backend.busy; onClicked: root.beginAdd() }
     }
 
     Repeater {
@@ -153,8 +154,8 @@ PluginSettings {
                     text: backend.pendingUuid === modelData.uuid ? (backend.pendingAction === "disconnect" ? "Disconnecting…" : "Working…") : (parent.parent.connected ? "Connected" : "")
                     color: Theme.primary; font.pixelSize: Theme.fontSizeSmall
                 }
-                DankActionButton { iconName: "edit"; enabled: !backend.busy; onClicked: root.beginEdit(modelData) }
-                DankActionButton { iconName: "delete"; iconColor: Theme.error; enabled: !backend.busy; onClicked: root.deleteConfirmUuid = modelData.uuid }
+                DActionButton { iconName: "edit"; enabled: !backend.busy; onClicked: root.beginEdit(modelData) }
+                DActionButton { iconName: "delete"; iconColor: Theme.error; enabled: !backend.busy; onClicked: root.deleteConfirmUuid = modelData.uuid }
             }
         }
     }
@@ -168,8 +169,8 @@ PluginSettings {
         RowLayout {
             id: confirmRow; anchors.fill: parent; anchors.margins: Theme.spacingM
             StyledText { Layout.fillWidth: true; text: "Delete this NetworkManager profile? An active connection may be interrupted."; color: Theme.surfaceText; wrapMode: Text.WordWrap }
-            DankButton { text: "Cancel"; onClicked: root.deleteConfirmUuid = "" }
-            DankButton { text: "Delete"; onClicked: backend.deleteProfile(root.deleteConfirmUuid) }
+            DButton { text: "Cancel"; onClicked: root.deleteConfirmUuid = "" }
+            DButton { text: "Delete"; onClicked: backend.deleteProfile(root.deleteConfirmUuid) }
         }
     }
 
@@ -185,30 +186,30 @@ PluginSettings {
             columns: width >= 620 ? 2 : 1
             columnSpacing: Theme.spacingM; rowSpacing: Theme.spacingS
 
-            Column { Layout.fillWidth: true; StyledText { text: "Profile name *"; color: Theme.surfaceText } DankTextField { id: nameInput; width: parent.width; placeholderText: "China Mobile" } }
-            Column { Layout.fillWidth: true; StyledText { text: "APN *"; color: Theme.surfaceText } DankTextField { id: apnInput; width: parent.width; enabled: !root.draftAutoConfig; placeholderText: "cmnet" } }
-            DankToggle { Layout.fillWidth: true; text: "Automatic APN configuration"; checked: root.draftAutoConfig; onToggled: value => root.draftAutoConfig = value }
-            DankToggle { Layout.fillWidth: true; text: "Allow roaming"; checked: root.draftAllowRoaming; onToggled: value => root.draftAllowRoaming = value }
-            Column { Layout.fillWidth: true; StyledText { text: "Username"; color: Theme.surfaceText } DankTextField { id: usernameInput; width: parent.width; enabled: !root.draftAutoConfig; placeholderText: "Optional" } }
+            Column { Layout.fillWidth: true; StyledText { text: "Profile name *"; color: Theme.surfaceText } DTextField { id: nameInput; width: parent.width; placeholderText: "China Mobile" } }
+            Column { Layout.fillWidth: true; StyledText { text: "APN *"; color: Theme.surfaceText } DTextField { id: apnInput; width: parent.width; enabled: !root.draftAutoConfig; placeholderText: "cmnet" } }
+            DToggle { Layout.fillWidth: true; text: "Automatic APN configuration"; checked: root.draftAutoConfig; onToggled: value => root.draftAutoConfig = value }
+            DToggle { Layout.fillWidth: true; text: "Allow roaming"; checked: root.draftAllowRoaming; onToggled: value => root.draftAllowRoaming = value }
+            Column { Layout.fillWidth: true; StyledText { text: "Username"; color: Theme.surfaceText } DTextField { id: usernameInput; width: parent.width; enabled: !root.draftAutoConfig; placeholderText: "Optional" } }
             Column {
                 Layout.fillWidth: true
                 StyledText { text: root.editingUuid ? "Password (blank keeps existing)" : "Password"; color: Theme.surfaceText }
-                DankTextField { id: passwordInput; width: parent.width; enabled: !root.draftAutoConfig; echoMode: TextInput.Password; placeholderText: "Optional"; onTextChanged: root.draftPasswordChanged = true }
+                DTextField { id: passwordInput; width: parent.width; enabled: !root.draftAutoConfig; echoMode: TextInput.Password; placeholderText: "Optional"; onTextChanged: root.draftPasswordChanged = true }
             }
-            DankToggle { Layout.fillWidth: true; text: "Autoconnect"; checked: root.draftAutoconnect; onToggled: value => root.draftAutoconnect = value }
-            Column { Layout.fillWidth: true; StyledText { text: "Autoconnect priority"; color: Theme.surfaceText } DankTextField { id: priorityInput; width: parent.width; placeholderText: "0"; validator: IntValidator {} } }
-            DankDropdown { Layout.fillWidth: true; text: "Metered"; options: ["unknown", "yes", "no"]; currentValue: root.draftMetered; onValueChanged: value => root.draftMetered = value }
+            DToggle { Layout.fillWidth: true; text: "Autoconnect"; checked: root.draftAutoconnect; onToggled: value => root.draftAutoconnect = value }
+            Column { Layout.fillWidth: true; StyledText { text: "Autoconnect priority"; color: Theme.surfaceText } DTextField { id: priorityInput; width: parent.width; placeholderText: "0"; validator: IntValidator {} } }
+            DDropdown { Layout.fillWidth: true; text: "Metered"; options: ["unknown", "yes", "no"]; currentValue: root.draftMetered; onValueChanged: value => root.draftMetered = value }
             Item { Layout.fillWidth: true; implicitHeight: 1 }
-            Column { Layout.fillWidth: true; StyledText { text: "Network ID (MCC/MNC)"; color: Theme.surfaceText } DankTextField { id: networkInput; width: parent.width; placeholderText: "Optional"; validator: RegularExpressionValidator { regularExpression: /\d{0,6}/ } } }
-            Column { Layout.fillWidth: true; StyledText { text: "MTU"; color: Theme.surfaceText } DankTextField { id: mtuInput; width: parent.width; placeholderText: "Automatic"; validator: IntValidator { bottom: 1 } } }
+            Column { Layout.fillWidth: true; StyledText { text: "Network ID (MCC/MNC)"; color: Theme.surfaceText } DTextField { id: networkInput; width: parent.width; placeholderText: "Optional"; validator: RegularExpressionValidator { regularExpression: /\d{0,6}/ } } }
+            Column { Layout.fillWidth: true; StyledText { text: "MTU"; color: Theme.surfaceText } DTextField { id: mtuInput; width: parent.width; placeholderText: "Automatic"; validator: IntValidator { bottom: 1 } } }
         }
 
         RowLayout {
             width: parent.width
-            DankButton { visible: !!root.editingUuid; text: "Clear Password"; onClicked: { passwordInput.text = ""; root.draftPasswordChanged = true; } }
+            DButton { visible: !!root.editingUuid; text: "Clear Password"; onClicked: { passwordInput.text = ""; root.draftPasswordChanged = true; } }
             Item { Layout.fillWidth: true }
-            DankButton { text: "Cancel"; onClicked: root.editorOpen = false }
-            DankButton { text: backend.busy ? "Saving…" : "Save"; iconName: "save"; enabled: !backend.busy; onClicked: root.saveDraft() }
+            DButton { text: "Cancel"; onClicked: root.editorOpen = false }
+            DButton { text: backend.busy ? "Saving…" : "Save"; iconName: "save"; enabled: !backend.busy; onClicked: root.saveDraft() }
         }
     }
 }
